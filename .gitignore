@@ -7,3 +7,4 @@ examples/*/.next/
 examples/*/app/
 examples/*/middleware.ts
 examples/*/src/Route.purs
+loader/test/.typecheck-*/

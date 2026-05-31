@@ -86,7 +86,9 @@
         "test": {
           "dependencies": [
             "aff",
-            "golden-test",
+            "node-buffer",
+            "node-child-process",
+            "node-fs",
             "spec",
             "spec-node"
           ]
@@ -737,9 +739,6 @@
       }
     },
     "extra_packages": {
-      "golden-test": {
-        "path": "../../code/purescript-golden-test"
-      },
       "ref-lifted": {
         "path": "../purescript-ref-lifted"
       },
@@ -1229,23 +1228,6 @@
         "unfoldable"
       ]
     },
-    "golden-test": {
-      "type": "local",
-      "path": "../../code/purescript-golden-test",
-      "dependencies": [
-        "aff",
-        "effect",
-        "either",
-        "maybe",
-        "node-buffer",
-        "node-fs",
-        "node-path",
-        "node-process",
-        "prelude",
-        "spec",
-        "strings"
-      ]
-    },
     "heterogeneous": {
       "type": "registry",
       "version": "0.7.0",
@@ -1538,6 +1520,35 @@
         "unsafe-coerce"
       ]
     },
+    "node-child-process": {
+      "type": "registry",
+      "version": "11.1.0",
+      "integrity": "sha256-Um7g75gXKEX51ZlviJWocTjUENUW1qHgqGqhYKkka74=",
+      "dependencies": [
+        "aff",
+        "datetime",
+        "effect",
+        "either",
+        "exceptions",
+        "foreign",
+        "foreign-object",
+        "functions",
+        "maybe",
+        "node-buffer",
+        "node-event-emitter",
+        "node-fs",
+        "node-os",
+        "node-streams",
+        "nullable",
+        "parallel",
+        "partial",
+        "posix-types",
+        "prelude",
+        "refs",
+        "safe-coerce",
+        "unsafe-coerce"
+      ]
+    },
     "node-event-emitter": {
       "type": "registry",
       "version": "3.0.0",
@@ -1574,6 +1585,30 @@
         "partial",
         "prelude",
         "strings"
+      ]
+    },
+    "node-os": {
+      "type": "registry",
+      "version": "5.1.0",
+      "integrity": "sha256-UtQiPiZy5ouV832ubww/U8KlpVYny9xsW8WWfYOEgtA=",
+      "dependencies": [
+        "arrays",
+        "bifunctors",
+        "control",
+        "datetime",
+        "effect",
+        "either",
+        "exceptions",
+        "foreign",
+        "foreign-object",
+        "functions",
+        "maybe",
+        "node-buffer",
+        "nullable",
+        "partial",
+        "posix-types",
+        "prelude",
+        "unsafe-coerce"
       ]
     },
     "node-path": {
@@ -2328,15 +2363,21 @@
       "path": "../../code/purescript-yoga-http-api",
       "dependencies": [
         "aff",
+        "arraybuffer-types",
         "arrays",
+        "effect",
         "either",
         "foldable-traversable",
         "foreign",
         "foreign-object",
         "identity",
         "integers",
+        "js-promise",
+        "js-promise-aff",
         "maybe",
         "newtype",
+        "nullable",
+        "numbers",
         "prelude",
         "record",
         "strings",

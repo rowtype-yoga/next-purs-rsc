@@ -16,7 +16,9 @@ package:
   test:
     main: Test.Loader.Main
     dependencies:
+      - aff
+      - node-buffer
+      - node-child-process
+      - node-fs
       - spec
       - spec-node
-      - aff
-      - golden-test

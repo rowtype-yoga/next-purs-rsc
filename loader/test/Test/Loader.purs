@@ -7,9 +7,9 @@ import Data.Maybe (Maybe(..))
 import Data.Tuple.Nested ((/\))
 import Loader.Main (Segment(..), detectDirective, detectKind, extractJsonField, extractModuleName, extractPageType, findHandlerMethods, findRouteConfigDecls, generateMiddleware, generateTsx, hasConfigDecl, hasMetadataDecl, hasStaticParamsDecl, hasViewportDecl, kindToDeclName, kindToFileName, methodToExportName, modulePathSegments, moduleToRoute, segmentsToNextPath)
 import Loader.Plugin as Plugin
-import Test.Golden (goldenTest)
 import Test.Spec (Spec, describe, it)
 import Test.Spec.Assertions (shouldEqual)
+import Test.TypeScript (typecheckRoutes)
 
 spec :: Spec Unit
 spec = do
@@ -67,10 +67,10 @@ spec = do
     it "notFound" do kindToDeclName "notFound" `shouldEqual` "notFound"
     it "default" do kindToDeclName "default" `shouldEqual` "default"
 
-  describe "generateTsx" do
-    let golden = goldenTest { goldenDir: "loader/test/golden", diffDir: "loader/test/diffs" }
-    for_ goldenCases \(name /\ actual) ->
-      golden name actual
+  describe "generated route TypeScript" do
+    for_ [ false, true ] \strict ->
+      it ("accepts React consumers with strict=" <> show strict) $
+        typecheckRoutes strict generatedCases middlewareCases
 
   describe "hasMetadataDecl" do
     it "detects metadata signature" do
@@ -275,13 +275,6 @@ spec = do
     it "false when no config" do
       hasConfigDecl "module Middleware where\nmiddleware :: Foreign -> Effect Foreign\nmiddleware = undefined" `shouldEqual` false
 
-  describe "generateMiddleware" do
-    let golden = goldenTest { goldenDir: "loader/test/golden", diffDir: "loader/test/diffs" }
-    golden "middleware" $ generateMiddleware "output"
-      { name: "Middleware", source: "module Middleware where\nmiddleware :: Foreign\nmiddleware = undefined\nconfig :: { matcher :: Array String }\nconfig = undefined", file: "src/Middleware.purs", directive: Nothing, imports: [] }
-    golden "middleware-no-config" $ generateMiddleware "output"
-      { name: "Middleware", source: "module Middleware where\nmiddleware :: Foreign\nmiddleware = undefined", file: "src/Middleware.purs", directive: Nothing, imports: [] }
-
   describe "extractModule" do
     it "unix path" do
       Plugin.extractModule "/project/output/Page.Home/index.js" `shouldEqual` Just "Page.Home"
@@ -307,98 +300,267 @@ spec = do
     , routeConfigs: []
     , imports: []
     }
-  goldenCases =
+  middlewareCases =
+    [ "middleware" /\ generateMiddleware "examples/site" "examples/site/output"
+        { name: "Middleware", source: "module Middleware where\nmiddleware :: Foreign\nmiddleware = undefined\nconfig :: { matcher :: Array String }\nconfig = undefined", file: "src/Middleware.purs", directive: Nothing, imports: [] }
+    , "middleware-no-config" /\ generateMiddleware "." "output"
+        { name: "Middleware", source: "module Middleware where\nmiddleware :: Foreign\nmiddleware = undefined", file: "src/Middleware.purs", directive: Nothing, imports: [] }
+    ]
+  generatedCases =
     [ "client-page" /\ generateTsx (route "page" (Just "use client"))
+    , "client-default" /\ generateTsx (route "default" (Just "use client"))
     , "server-page" /\ generateTsx (route "page" Nothing)
     , "layout" /\ generateTsx
-        { mod: "Layout.Root", kind: "layout", filePath: "app/layout.tsx"
-        , relImport: "../output/Layout.Root/index.js", routePath: "app"
-        , directive: Nothing, hasMetadata: false, hasViewport: false, hasStaticParams: false, handlerMethods: [], routeConfigs: [], imports: []
+        { mod: "Layout.Root"
+        , kind: "layout"
+        , filePath: "app/layout.tsx"
+        , relImport: "../output/Layout.Root/index.js"
+        , routePath: "app"
+        , directive: Nothing
+        , hasMetadata: false
+        , hasViewport: false
+        , hasStaticParams: false
+        , handlerMethods: []
+        , routeConfigs: []
+        , imports: []
         }
     , "error" /\ generateTsx
-        { mod: "ErrorBoundary.Root", kind: "error", filePath: "app/error.tsx"
-        , relImport: "../output/ErrorBoundary.Root/index.js", routePath: "app"
-        , directive: Nothing, hasMetadata: false, hasViewport: false, hasStaticParams: false, handlerMethods: [], routeConfigs: [], imports: []
+        { mod: "ErrorBoundary.Root"
+        , kind: "error"
+        , filePath: "app/error.tsx"
+        , relImport: "../output/ErrorBoundary.Root/index.js"
+        , routePath: "app"
+        , directive: Nothing
+        , hasMetadata: false
+        , hasViewport: false
+        , hasStaticParams: false
+        , handlerMethods: []
+        , routeConfigs: []
+        , imports: []
         }
     , "loading" /\ generateTsx
-        { mod: "Loading.Root", kind: "loading", filePath: "app/loading.tsx"
-        , relImport: "../output/Loading.Root/index.js", routePath: "app"
-        , directive: Nothing, hasMetadata: false, hasViewport: false, hasStaticParams: false, handlerMethods: [], routeConfigs: [], imports: []
+        { mod: "Loading.Root"
+        , kind: "loading"
+        , filePath: "app/loading.tsx"
+        , relImport: "../output/Loading.Root/index.js"
+        , routePath: "app"
+        , directive: Nothing
+        , hasMetadata: false
+        , hasViewport: false
+        , hasStaticParams: false
+        , handlerMethods: []
+        , routeConfigs: []
+        , imports: []
         }
     , "not-found" /\ generateTsx
-        { mod: "NotFound.Root", kind: "notFound", filePath: "app/not-found.tsx"
-        , relImport: "../output/NotFound.Root/index.js", routePath: "app"
-        , directive: Nothing, hasMetadata: false, hasViewport: false, hasStaticParams: false, handlerMethods: [], routeConfigs: [], imports: []
+        { mod: "NotFound.Root"
+        , kind: "notFound"
+        , filePath: "app/not-found.tsx"
+        , relImport: "../output/NotFound.Root/index.js"
+        , routePath: "app"
+        , directive: Nothing
+        , hasMetadata: false
+        , hasViewport: false
+        , hasStaticParams: false
+        , handlerMethods: []
+        , routeConfigs: []
+        , imports: []
         }
     , "nested-page" /\ generateTsx
-        { mod: "Page.Foo", kind: "page", filePath: "app/foo/page.tsx"
-        , relImport: "../output/Page.Foo/index.js", routePath: "app/foo"
-        , directive: Nothing, hasMetadata: false, hasViewport: false, hasStaticParams: false, handlerMethods: [], routeConfigs: [], imports: []
+        { mod: "Page.Foo"
+        , kind: "page"
+        , filePath: "app/foo/page.tsx"
+        , relImport: "../output/Page.Foo/index.js"
+        , routePath: "app/foo"
+        , directive: Nothing
+        , hasMetadata: false
+        , hasViewport: false
+        , hasStaticParams: false
+        , handlerMethods: []
+        , routeConfigs: []
+        , imports: []
         }
     , "server-directive-page" /\ generateTsx (route "page" (Just "use server"))
     , "server-page-metadata" /\ generateTsx
-        { mod: "Page.Blog.Slug", kind: "page", filePath: "app/blog/[slug]/page.tsx"
-        , relImport: "../output/Page.Blog.Slug/index.js", routePath: "app/blog/[slug]"
-        , directive: Nothing, hasMetadata: true, hasViewport: false, hasStaticParams: false, handlerMethods: [], routeConfigs: [], imports: []
+        { mod: "Page.Blog.Slug"
+        , kind: "page"
+        , filePath: "app/blog/[slug]/page.tsx"
+        , relImport: "../output/Page.Blog.Slug/index.js"
+        , routePath: "app/blog/[slug]"
+        , directive: Nothing
+        , hasMetadata: true
+        , hasViewport: false
+        , hasStaticParams: false
+        , handlerMethods: []
+        , routeConfigs: []
+        , imports: []
         }
     , "layout-metadata" /\ generateTsx
-        { mod: "Layout.Root", kind: "layout", filePath: "app/layout.tsx"
-        , relImport: "../output/Layout.Root/index.js", routePath: "app"
-        , directive: Nothing, hasMetadata: true, hasViewport: false, hasStaticParams: false, handlerMethods: [], routeConfigs: [], imports: []
+        { mod: "Layout.Root"
+        , kind: "layout"
+        , filePath: "app/layout.tsx"
+        , relImport: "../output/Layout.Root/index.js"
+        , routePath: "app"
+        , directive: Nothing
+        , hasMetadata: true
+        , hasViewport: false
+        , hasStaticParams: false
+        , handlerMethods: []
+        , routeConfigs: []
+        , imports: []
         }
     , "template" /\ generateTsx
-        { mod: "Template.Dashboard", kind: "template", filePath: "app/dashboard/template.tsx"
-        , relImport: "../output/Template.Dashboard/index.js", routePath: "app/dashboard"
-        , directive: Nothing, hasMetadata: false, hasViewport: false, hasStaticParams: false, handlerMethods: [], routeConfigs: [], imports: []
+        { mod: "Template.Dashboard"
+        , kind: "template"
+        , filePath: "app/dashboard/template.tsx"
+        , relImport: "../output/Template.Dashboard/index.js"
+        , routePath: "app/dashboard"
+        , directive: Nothing
+        , hasMetadata: false
+        , hasViewport: false
+        , hasStaticParams: false
+        , handlerMethods: []
+        , routeConfigs: []
+        , imports: []
         }
     , "global-error" /\ generateTsx
-        { mod: "GlobalError.Root", kind: "globalError", filePath: "app/global-error.tsx"
-        , relImport: "../output/GlobalError.Root/index.js", routePath: "app"
-        , directive: Nothing, hasMetadata: false, hasViewport: false, hasStaticParams: false, handlerMethods: [], routeConfigs: [], imports: []
+        { mod: "GlobalError.Root"
+        , kind: "globalError"
+        , filePath: "app/global-error.tsx"
+        , relImport: "../output/GlobalError.Root/index.js"
+        , routePath: "app"
+        , directive: Nothing
+        , hasMetadata: false
+        , hasViewport: false
+        , hasStaticParams: false
+        , handlerMethods: []
+        , routeConfigs: []
+        , imports: []
         }
     , "static-params-page" /\ generateTsx
-        { mod: "Page.Blog.Slug", kind: "page", filePath: "app/blog/[slug]/page.tsx"
-        , relImport: "../output/Page.Blog.Slug/index.js", routePath: "app/blog/[slug]"
-        , directive: Nothing, hasMetadata: false, hasViewport: false, hasStaticParams: true, handlerMethods: [], routeConfigs: [], imports: []
+        { mod: "Page.Blog.Slug"
+        , kind: "page"
+        , filePath: "app/blog/[slug]/page.tsx"
+        , relImport: "../output/Page.Blog.Slug/index.js"
+        , routePath: "app/blog/[slug]"
+        , directive: Nothing
+        , hasMetadata: false
+        , hasViewport: false
+        , hasStaticParams: true
+        , handlerMethods: []
+        , routeConfigs: []
+        , imports: []
         }
     , "route-group-page" /\ generateTsx
-        { mod: "Page.Marketing_.About", kind: "page", filePath: "app/(marketing)/about/page.tsx"
-        , relImport: "../output/Page.Marketing_.About/index.js", routePath: "app/(marketing)/about"
-        , directive: Nothing, hasMetadata: false, hasViewport: false, hasStaticParams: false, handlerMethods: [], routeConfigs: [], imports: []
+        { mod: "Page.Marketing_.About"
+        , kind: "page"
+        , filePath: "app/(marketing)/about/page.tsx"
+        , relImport: "../output/Page.Marketing_.About/index.js"
+        , routePath: "app/(marketing)/about"
+        , directive: Nothing
+        , hasMetadata: false
+        , hasViewport: false
+        , hasStaticParams: false
+        , handlerMethods: []
+        , routeConfigs: []
+        , imports: []
         }
     , "handler" /\ generateTsx
-        { mod: "Handler.Api.Hello", kind: "handler", filePath: "app/api/hello/route.ts"
-        , relImport: "../output/Handler.Api.Hello/index.js", routePath: "app/api/hello"
-        , directive: Nothing, hasMetadata: false, hasViewport: false, hasStaticParams: false, handlerMethods: [ "get", "post" ], routeConfigs: [], imports: []
+        { mod: "Handler.Api.Hello"
+        , kind: "handler"
+        , filePath: "app/api/hello/route.ts"
+        , relImport: "../output/Handler.Api.Hello/index.js"
+        , routePath: "app/api/hello"
+        , directive: Nothing
+        , hasMetadata: false
+        , hasViewport: false
+        , hasStaticParams: false
+        , handlerMethods: [ "get", "post" ]
+        , routeConfigs: []
+        , imports: []
         }
     , "handler-delete" /\ generateTsx
-        { mod: "Handler.Api.Item", kind: "handler", filePath: "app/api/item/route.ts"
-        , relImport: "../output/Handler.Api.Item/index.js", routePath: "app/api/item"
-        , directive: Nothing, hasMetadata: false, hasViewport: false, hasStaticParams: false, handlerMethods: [ "delete_" ], routeConfigs: [], imports: []
+        { mod: "Handler.Api.Item"
+        , kind: "handler"
+        , filePath: "app/api/item/route.ts"
+        , relImport: "../output/Handler.Api.Item/index.js"
+        , routePath: "app/api/item"
+        , directive: Nothing
+        , hasMetadata: false
+        , hasViewport: false
+        , hasStaticParams: false
+        , handlerMethods: [ "delete_" ]
+        , routeConfigs: []
+        , imports: []
         }
     , "slot-page" /\ generateTsx
-        { mod: "Slot.Modal.Page.Root", kind: "page", filePath: "app/@modal/page.tsx"
-        , relImport: "../output/Slot.Modal.Page.Root/index.js", routePath: "app/@modal"
-        , directive: Nothing, hasMetadata: false, hasViewport: false, hasStaticParams: false, handlerMethods: [], routeConfigs: [], imports: []
+        { mod: "Slot.Modal.Page.Root"
+        , kind: "page"
+        , filePath: "app/@modal/page.tsx"
+        , relImport: "../output/Slot.Modal.Page.Root/index.js"
+        , routePath: "app/@modal"
+        , directive: Nothing
+        , hasMetadata: false
+        , hasViewport: false
+        , hasStaticParams: false
+        , handlerMethods: []
+        , routeConfigs: []
+        , imports: []
         }
     , "default" /\ generateTsx
-        { mod: "Default.Root", kind: "default", filePath: "app/default.tsx"
-        , relImport: "../output/Default.Root/index.js", routePath: "app"
-        , directive: Nothing, hasMetadata: false, hasViewport: false, hasStaticParams: false, handlerMethods: [], routeConfigs: [], imports: []
+        { mod: "Default.Root"
+        , kind: "default"
+        , filePath: "app/default.tsx"
+        , relImport: "../output/Default.Root/index.js"
+        , routePath: "app"
+        , directive: Nothing
+        , hasMetadata: false
+        , hasViewport: false
+        , hasStaticParams: false
+        , handlerMethods: []
+        , routeConfigs: []
+        , imports: []
         }
     , "page-with-config" /\ generateTsx
-        { mod: "Page.Blog", kind: "page", filePath: "app/blog/page.tsx"
-        , relImport: "../output/Page.Blog/index.js", routePath: "app/blog"
-        , directive: Nothing, hasMetadata: false, hasViewport: false, hasStaticParams: false, handlerMethods: [], routeConfigs: [ "dynamic", "revalidate" ], imports: []
+        { mod: "Page.Blog"
+        , kind: "page"
+        , filePath: "app/blog/page.tsx"
+        , relImport: "../output/Page.Blog/index.js"
+        , routePath: "app/blog"
+        , directive: Nothing
+        , hasMetadata: false
+        , hasViewport: false
+        , hasStaticParams: false
+        , handlerMethods: []
+        , routeConfigs: [ "dynamic", "revalidate" ]
+        , imports: []
         }
     , "server-page-viewport" /\ generateTsx
-        { mod: "Page.Blog.Slug", kind: "page", filePath: "app/blog/[slug]/page.tsx"
-        , relImport: "../output/Page.Blog.Slug/index.js", routePath: "app/blog/[slug]"
-        , directive: Nothing, hasMetadata: false, hasViewport: true, hasStaticParams: false, handlerMethods: [], routeConfigs: [], imports: []
+        { mod: "Page.Blog.Slug"
+        , kind: "page"
+        , filePath: "app/blog/[slug]/page.tsx"
+        , relImport: "../output/Page.Blog.Slug/index.js"
+        , routePath: "app/blog/[slug]"
+        , directive: Nothing
+        , hasMetadata: false
+        , hasViewport: true
+        , hasStaticParams: false
+        , handlerMethods: []
+        , routeConfigs: []
+        , imports: []
         }
     , "layout-viewport" /\ generateTsx
-        { mod: "Layout.Root", kind: "layout", filePath: "app/layout.tsx"
-        , relImport: "../output/Layout.Root/index.js", routePath: "app"
-        , directive: Nothing, hasMetadata: false, hasViewport: true, hasStaticParams: false, handlerMethods: [], routeConfigs: [], imports: []
+        { mod: "Layout.Root"
+        , kind: "layout"
+        , filePath: "app/layout.tsx"
+        , relImport: "../output/Layout.Root/index.js"
+        , routePath: "app"
+        , directive: Nothing
+        , hasMetadata: false
+        , hasViewport: true
+        , hasStaticParams: false
+        , handlerMethods: []
+        , routeConfigs: []
+        , imports: []
         }
     ]

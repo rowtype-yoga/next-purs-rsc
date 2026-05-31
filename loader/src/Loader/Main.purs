@@ -176,8 +176,15 @@ extractFromType = case _ of
   CST.TypeApp head args -> case head of
     CST.TypeConstructor (CST.QualifiedName { name: CST.Proper ctor })
       | ctor == "Page" || ctor == "Loading" || ctor == "ErrorBoundary" || ctor == "NotFound" || ctor == "Template" || ctor == "GlobalError" || ctor == "Default"
-        || ctor == "Viewport" || ctor == "Metadata"
-        || ctor == "GET" || ctor == "POST" || ctor == "PUT" || ctor == "DELETE" || ctor == "PATCH" || ctor == "HEAD" || ctor == "OPTIONS" ->
+          || ctor == "Viewport"
+          || ctor == "Metadata"
+          || ctor == "GET"
+          || ctor == "POST"
+          || ctor == "PUT"
+          || ctor == "DELETE"
+          || ctor == "PATCH"
+          || ctor == "HEAD"
+          || ctor == "OPTIONS" ->
           case Array.head (Array.fromFoldable args) of
             Just arg -> Just (walkTypeArg arg)
             Nothing -> Nothing
@@ -382,11 +389,12 @@ moduleToRoute appDir outputDir info = do
   let parts = String.split (String.Pattern ".") info.name
 
   -- Handle Slot prefix: Slot.Name.* → @name directory + detect kind from remaining
-  let slotPrefix /\ kindParts = case Array.head parts of
-        Just "Slot" -> case Array.index parts 1 of
-          Just slotName -> [ "@" <> String.toLower slotName ] /\ Array.drop 2 parts
-          Nothing -> [] /\ parts
-        _ -> [] /\ parts
+  let
+    slotPrefix /\ kindParts = case Array.head parts of
+      Just "Slot" -> case Array.index parts 1 of
+        Just slotName -> [ "@" <> String.toLower slotName ] /\ Array.drop 2 parts
+        Nothing -> [] /\ parts
+      _ -> [] /\ parts
 
   -- Detect kind from the relevant parts (after slot prefix if any)
   kind <- case detectKind kindParts of
@@ -402,8 +410,8 @@ moduleToRoute appDir outputDir info = do
   let methods = if kind == "handler" then findHandlerMethods info.source else []
   let declName = kindToDeclName kind
   let firstMethodDecl = Array.head methods
-  segments <- if kind == "handler"
-    then case firstMethodDecl of
+  segments <-
+    if kind == "handler" then case firstMethodDecl of
       Just m -> extractPageType m info.source
       Nothing -> Nothing
     else extractPageType declName info.source
@@ -413,7 +421,7 @@ moduleToRoute appDir outputDir info = do
   let ext = if kind == "handler" then ".ts" else ".tsx"
   let filePath = joinPath routePath (kindToFileName kind <> ext)
   let outputModule = joinPath outputDir (info.name <> "/index.js")
-  let relImport = relativePath routePath outputModule
+  let relImport = relativeImportPath routePath outputModule
 
   let canHaveMeta = (kind == "page" || kind == "layout" || kind == "template") && info.directive /= Just "use client"
   let hasMetadata = canHaveMeta && hasMetadataDecl info.source
@@ -422,6 +430,13 @@ moduleToRoute appDir outputDir info = do
   let routeConfigs = findRouteConfigDecls info.source
 
   Just { mod: info.name, kind, filePath, relImport, routePath, directive: info.directive, hasMetadata, hasViewport, hasStaticParams, handlerMethods: methods, routeConfigs, imports: info.imports }
+
+relativeImportPath :: String -> String -> String
+relativeImportPath from to =
+  let
+    path = relativePath from to
+  in
+    if String.take 3 path == "../" then path else "./" <> path
 
 --------------------------------------------------------------------------------
 -- .tsx generation
@@ -447,35 +462,33 @@ generateTsx route = String.joinWith "\n" (lines <> [ "" ])
     -- Handler: re-export with method aliasing
     | route.kind == "handler" =
         [ marker
-        , "// @ts-expect-error — PureScript output"
         , "export { " <> handlerReExports <> configReExports <> " } from " <> show route.relImport <> ";"
         ]
     -- Error/GlobalError (always client): keep thunk + await pattern
     | route.kind == "error" || route.kind == "globalError" =
         [ marker
-        , "// @ts-expect-error — PureScript output"
         , "import { " <> declName <> " } from " <> show route.relImport <> ";"
         , "export default await " <> declName <> "();"
         ]
     -- Client page/default: use() bridge
     | isClient && (route.kind == "page" || route.kind == "default") = do
         let localName = if isJsReserved declName then "_" <> declName else declName
-        let importPart = if isJsReserved declName
-              then "import " <> localName <> " from " <> show route.relImport <> ";"
-              else "import { " <> declName <> " } from " <> show route.relImport <> ";"
+        let
+          importPart =
+            if isJsReserved declName then "import " <> localName <> " from " <> show route.relImport <> ";"
+            else "import { " <> declName <> " } from " <> show route.relImport <> ";"
         [ marker
-        , "// @ts-expect-error — PureScript output"
         , importPart
-        , "import { use, useRef, Suspense } from \"react\";"
-        , "function Inner(props) { const ref = useRef(null); if (!ref.current) ref.current = " <> localName <> "(props); return use(ref.current); }"
-        , "export default function(props) { return <Suspense><Inner {...props} /></Suspense>; }"
+        , "import { use, useRef, Suspense, type ReactNode } from \"react\";"
+        , "type Props = Parameters<typeof " <> localName <> ">[0];"
+        , "function Inner(props: Props): ReactNode { const ref = useRef<Promise<ReactNode> | null>(null); if (!ref.current) ref.current = " <> localName <> "(props); return use(ref.current); }"
+        , "export default function(props: Props) { return <Suspense><Inner {...props} /></Suspense>; }"
         ]
     -- Server components: pure re-export
     | otherwise = do
         let defaultExport = if declName == "default" then "default" else declName <> " as default"
         let extraExports = metadataExport <> viewportExport <> staticParamsExport <> configExports
         [ marker
-        , "// @ts-expect-error — PureScript output"
         , "export { " <> defaultExport <> extraExports <> " } from " <> show route.relImport <> ";"
         ]
 
@@ -495,8 +508,10 @@ generateTsx route = String.joinWith "\n" (lines <> [ "" ])
 
   configReExports = route.routeConfigs # foldMap \name -> ", " <> name
 
-  handlerReExports = String.joinWith ", " (route.handlerMethods # map \method ->
-    method <> " as " <> methodToExportName method)
+  handlerReExports = String.joinWith ", "
+    ( route.handlerMethods # map \method ->
+        method <> " as " <> methodToExportName method
+    )
 
 --------------------------------------------------------------------------------
 -- Helpers
@@ -568,8 +583,7 @@ extractJsonField field json = do
       let rest = String.drop (i + String.length needle + 1) json
       let trimmed = String.trim rest
       -- Expect a quoted string
-      if SCU.charAt 0 trimmed == Just '"'
-      then do
+      if SCU.charAt 0 trimmed == Just '"' then do
         let inner = String.drop 1 trimmed
         let endIdx = String.indexOf (String.Pattern "\"") inner
         case endIdx of
@@ -625,9 +639,8 @@ main = do
   let routePurs = generateRoutePursFromModules routes modules
   let routeFile = joinPath srcDir "Route.purs"
   changed <- writeIfChanged routeFile routePurs
-  if changed
-    then Console.log "[purescript-rsc] Generated src/Route.purs"
-    else Console.log "[purescript-rsc] Route.purs unchanged"
+  if changed then Console.log "[purescript-rsc] Generated src/Route.purs"
+  else Console.log "[purescript-rsc] Route.purs unchanged"
 
   -- 6. Clean stale routes
   cleanStaleRoutes appDir routes
@@ -635,29 +648,30 @@ main = do
   -- 7. Write .tsx wrappers
   result <- foldl (writeRouteFile) (pure { written: 0, skipped: 0 }) routes
   Console.log $ "[purescript-rsc] " <> show result.written <> " written, "
-    <> show result.skipped <> " unchanged, "
-    <> show (Array.length routes) <> " total route(s)"
+    <> show result.skipped
+    <> " unchanged, "
+    <> show (Array.length routes)
+    <> " total route(s)"
 
   -- 8. Generate middleware if Middleware module exists
   case Map.lookup "Middleware" modules of
     Just middlewareInfo -> do
       let middlewarePath = resolvePath root "middleware.ts"
-      let content = generateMiddleware outputDir middlewareInfo
+      let content = generateMiddleware root outputDir middlewareInfo
       middlewareChanged <- writeIfChanged middlewarePath content
       when middlewareChanged do
         Console.log "[purescript-rsc] Generated middleware.ts"
     Nothing -> pure unit
 
-generateMiddleware :: String -> ModuleInfo -> String
-generateMiddleware outputDir info = String.joinWith "\n" (lines <> [ "" ])
+generateMiddleware :: String -> String -> ModuleInfo -> String
+generateMiddleware root outputDir info = String.joinWith "\n" (lines <> [ "" ])
   where
   outputModule = joinPath outputDir (info.name <> "/index.js")
-  relImport = relativePath "." outputModule
+  relImport = relativeImportPath root outputModule
   hasConfig = hasConfigDecl info.source
 
   lines =
     [ marker
-    , "// @ts-expect-error — PureScript output"
     , "import { middleware" <> (if hasConfig then ", config" else "") <> " } from " <> show relImport <> ";"
     , "export { middleware" <> (if hasConfig then ", config" else "") <> " };"
     ]
@@ -678,14 +692,16 @@ hasConfigSig (CST.ModuleBody { decls }) = Array.any matchConfig decls
 writeDirectivesManifest :: String -> Map String ModuleInfo -> Effect Unit
 writeDirectivesManifest outputDir modules = do
   mkdirSync outputDir
-  let entries = Map.toUnfoldable modules # Array.mapMaybe \(name /\ info) -> do
-        let dirField = case info.directive of
-              Just d -> show "directive" <> ": " <> show d
-              Nothing -> show "directive" <> ": null"
-        let importsField = show "imports" <> ": [" <> String.joinWith ", " (show <$> info.imports) <> "]"
-        let hasContent = info.directive /= Nothing || not (Array.null info.imports)
-        if hasContent then Just (show name <> ": { " <> dirField <> ", " <> importsField <> " }")
-        else Nothing
+  let
+    entries = Map.toUnfoldable modules # Array.mapMaybe \(name /\ info) -> do
+      let
+        dirField = case info.directive of
+          Just d -> show "directive" <> ": " <> show d
+          Nothing -> show "directive" <> ": null"
+      let importsField = show "imports" <> ": [" <> String.joinWith ", " (show <$> info.imports) <> "]"
+      let hasContent = info.directive /= Nothing || not (Array.null info.imports)
+      if hasContent then Just (show name <> ": { " <> dirField <> ", " <> importsField <> " }")
+      else Nothing
   let json = "{\n  " <> String.joinWith ",\n  " entries <> "\n}\n"
   let manifestPath = joinPath outputDir "directives.json"
   changed <- writeIfChanged manifestPath json
@@ -740,8 +756,7 @@ generateRoutePursFromModules routes modules = String.joinWith "\n" allLines
   constructorEntry route segments = do
     let name = constructorName route.mod
     let paramSegs = Array.filter isParam segments
-    if Array.length paramSegs > 0
-    then name <> foldMap segmentParamType paramSegs
+    if Array.length paramSegs > 0 then name <> foldMap segmentParamType paramSegs
     else name
 
   caseEntry route segments = do
